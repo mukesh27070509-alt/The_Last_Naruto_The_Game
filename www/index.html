@@ -33,13 +33,22 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #stick,#btns,#btns button,#cut,#story,canvas{touch-action:none}
 #stick,#btns{z-index:2}
 #stick{pointer-events:none}
+#story{z-index:10;background:radial-gradient(ellipse at center,#05060f55,#05060fdd)}
+#story h2{font-size:clamp(26px,7vw,52px);letter-spacing:.08em;text-shadow:0 3px 14px #000}
+#story p{text-shadow:0 2px 8px #000;opacity:.9}
+#mb{display:flex;flex-wrap:wrap;justify-content:center}
+#mb button{font-size:18px;font-weight:600;padding:14px 34px;margin:6px;border-radius:30px;border:2px solid #fff6;background:var(--or);color:#fff;touch-action:manipulation}
+#ban{position:fixed;top:22%;left:0;right:0;text-align:center;font-size:clamp(18px,5vw,30px);letter-spacing:.12em;opacity:0;pointer-events:none;text-shadow:0 2px 10px #000;z-index:3}
+#ban.on{animation:bn 3s ease forwards}
+@keyframes bn{0%{opacity:0}15%,75%{opacity:1}100%{opacity:0}}
 </style></head><body>
 <div id="hud"><div class="bar"><i id="hp"></i></div><div class="bar c"><i id="ck"></i></div><div id="ch"></div></div>
 <div class="bar" id="boss"><i id="bh"></i></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="btns"><button id="bR">🌀</button><button id="bD">💨</button><button id="bA">👊</button></div>
 <div id="cut"><i class="bt"></i><i class="bb"></i><div id="sub"></div><button id="skip">Skip ▸▸</button></div>
-<div id="story"><h2 id="sh"></h2><p id="st"></p><b>Tap to continue</b></div>
+<div id="story"><h2 id="sh"></h2><p id="st"></p><div id="mb"></div></div>
+<div id="ban"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),V3=THREE.Vector3;
@@ -122,8 +131,12 @@ const CH=[
  t:`Toneri, the last of the moon’s Ōtsutsuki, is willing to crush the world to get what he wants. The moon looms ever closer. This is the final duel: stop him, bring the moon back from the brink, and bring everyone home.`}];
 const END=`Toneri’s plan collapses and the moon is pulled back from the edge. Naruto keeps the promise he made, and Hinata finally hears the words she waited years for. The Last.`;
 let state='story',ci=0,cb=null;
-function story(h,t,f){state='story';$('sh').textContent=h;$('st').textContent=t;$('story').style.display='flex';cb=f}
-tap($('story'),()=>{if(state!=='story'&&state!=='dead'&&state!=='end')return;$('story').style.display='none';const f=cb;cb=null;f&&f()});
+function menu(h,t,btns){state='menu';document.body.classList.add('cin');$('sh').textContent=h;$('st').textContent=t;const mb=$('mb');mb.innerHTML='';
+ btns.forEach(([l,f])=>{const b=document.createElement('button');b.textContent=l;mb.appendChild(b);const run=()=>{if(b.dataset.u)return;b.dataset.u=1;$('story').style.display='none';document.body.classList.remove('cin');f()};tap(b,run);b.addEventListener('click',run)});$('story').style.display='flex'}
+function ban(t){const b=$('ban');b.textContent=t;b.classList.remove('on');void b.offsetWidth;b.classList.add('on')}
+const go=()=>cut(0,CS[0],()=>startCh(0));
+function home(){env(0);P.m.position.set(0,0,0);menu('NARUTO: THE LAST','Moonfall — a fan-made 3D action game',[['▶  Play',go]])}
+
 
 // ---------- 3D cutscenes ----------
 const HIN=ninja({jacket:0xe8e4f4,pants:0x2a2f5a,trim:0x6a5acd,hair:0x1c1c3a,skin:0xf4d2bc,eye:0xd8d8ff,band:0}),TON=ninja(TONERI);
@@ -134,7 +147,7 @@ function env(i){const c=CH[i];sky(c.top,c.bot);ground.material.color.setHex(c.g)
 function cut(i,sh,done){env(i);state='cut';flash(P.m,0);document.body.classList.add('cin');$('cut').style.display='block';cs={sh,i:-1,t:0,done};nextShot()}
 function nextShot(){cs.i++;cs.t=0;if(cs.i>=cs.sh.length)return endCut();const s=cs.sh[cs.i];s.act&&s.act();$('sub').textContent=s.txt||''}
 function endCut(){const d=cs.done;cs=null;HIN.visible=TON.visible=false;orb.visible=false;RL.intensity=0;$('sub').textContent='';document.body.classList.remove('cin');$('cut').style.display='none';d&&d()}
-tap($('skip'),()=>cs&&endCut());
+tap($('skip'),()=>cs&&endCut());$('skip').addEventListener('click',()=>cs&&endCut());
 function cutUpdate(dt){const s=cs.sh[cs.i];cs.t+=dt;const k=E3(Math.min(cs.t/s.d,1));
  cam.position.lerpVectors(_a.set(...s.a),_b.set(...s.b),k);cam.lookAt(_a.set(...s.l).lerp(_b.set(...(s.lb||s.l)),k));
  const tm=performance.now()/1000;[P.m,HIN,TON].forEach((m,i)=>{if(m.visible){animLimbs(m,0,0,0);m.userData.head.rotation.x=Math.sin(tm*1.6+i)*.04;m.position.y=Math.sin(tm*1.6+i)*.015}});
@@ -158,7 +171,7 @@ let E=[],queue=0,spawnT=0,boss=null;
 function startCh(i){ci=i;const c=CH[i];sky(c.top,c.bot);ground.material.color.setHex(c.g);village.visible=i===0;ruins.visible=i>0;
   hemi.intensity=i===0?.55:.4;moon.scale.setScalar(c.moon);mg.scale.setScalar(110*c.moon);
   E.forEach(e=>scene.remove(e.m));E=[];boss=null;queue=c.q;spawnT=1;P.hp=100;P.ck=100;P.m.position.set(0,0,0);P.dash=P.atk=P.ras=0;
-  $('ch').textContent=c.n;$('boss').style.display='none';
+  $('ch').textContent=c.n;ban(c.n);$('boss').style.display='none';
   if(c.boss){boss=spawn(TONERI,420,3.4,14,true,new V3(0,0,-14));$('boss').style.display='block'}state='play'}
 function spawn(o,hp,sp,dmg,isB,pos){const m=ninja(o);if(!pos){const a=Math.random()*6.283;pos=new V3(Math.cos(a)*24,0,Math.sin(a)*24)}m.position.copy(pos);scene.add(m);
   const e={m,hp,max:hp,sp,dmg,cd:1,vx:0,vz:0,fl:0,sw:0,t:Math.random()*6,boss:isB,lung:3};E.push(e);return e}
@@ -185,7 +198,7 @@ function rasengan(){if(state!=='play'||P.ras>0||P.ck<40)return;P.ck-=40;P.ras=.6
   orb.position.copy(p);orb.visible=true;orb.userData.life=.5;RL.position.copy(p);RL.intensity=6;
   for(const e of E)if(e.m.position.distanceTo(p)<4)hitE(e,e.boss?55:90,f.x*16,f.z*16)}
 function dash(){if(state!=='play'||P.dash>0)return;P.dash=.25;P.inv=.35;const f=Math.hypot(jx,jy)>.2||K.KeyW||K.KeyA||K.KeyS||K.KeyD?P.face:P.face;P.dv.set(Math.sin(f),0,Math.cos(f)).multiplyScalar(16)}
-function hurtP(d){if(P.inv>0||state!=='play')return;P.hp-=d;P.inv=.5;P.flash=.2;if(P.hp<=0){P.hp=0;story('Defeated','Naruto is down, but the fight isn’t over. Tap to try the chapter again.',()=>startCh(ci));state='dead'}}
+function hurtP(d){if(P.inv>0||state!=='play')return;P.hp-=d;P.inv=.5;P.flash=.2;if(P.hp<=0){P.hp=0;menu('Defeated','Naruto is down, but the fight isn’t over.',[['Retry chapter',()=>startCh(ci)],['Home',home]])}}
 const la=(a,b,k)=>a+(((b-a+Math.PI*3)%(Math.PI*2))-Math.PI)*k;
 function animLimbs(m,t,mv,sw){const u=m.userData;u.lL.rotation.x=Math.sin(t)*mv;u.lR.rotation.x=-Math.sin(t)*mv;u.aL.rotation.x=-Math.sin(t)*mv*.8;u.aR.rotation.x=Math.sin(t)*mv*.8-sw*2.2}
 function flash(m,v){m.userData.mats.forEach(x=>x.emissive.setRGB(v,v*.3,0))}
@@ -218,14 +231,14 @@ function update(dt){
   $('hp').style.width=P.hp+'%';$('ck').style.width=P.ck+'%';
   const bb=E.find(e=>e.boss);if(bb)$('bh').style.width=Math.max(0,bb.hp/bb.max*100)+'%';
   if(queue===0&&E.length===0&&state==='play'){state='story';$('boss').style.display='none';
-    ci<CH.length-1?story('Chapter Clear',CH[ci+1].n+'\n\n'+CH[ci+1].t,()=>cut(ci+1,CS[ci+1],()=>startCh(ci+1))):cut(ci,CS[3],()=>story('The Last',END,()=>story(CH[0].n,CH[0].t,()=>cut(0,CS[0],()=>startCh(0)))))}
+    ci<CH.length-1?cut(ci+1,CS[ci+1],()=>startCh(ci+1)):cut(ci,CS[3],()=>menu('The Last',END,[['Play again',go],['Home',home]]))}
   // camera + light
   cam.position.lerp(new V3(p.x,6.5,p.z+9.5),.1);cam.lookAt(p.x,1.6,p.z);
   sun.position.set(p.x-18,32,p.z+14);sun.target.position.copy(p);
   lants.forEach((l,i)=>l.intensity=1.3+Math.sin(performance.now()/180+i*2)*.15)}
 let last=performance.now();
 function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05);last=t;if(state==='play'||state==='dead')update(state==='play'?dt:0);
-  else if(state==='cut'&&cs)cutUpdate(dt);else{cam.position.set(Math.sin(t/6000)*12,5,Math.cos(t/6000)*12);cam.lookAt(0,2,0)}
+  else if(state==='cut'&&cs)cutUpdate(dt);else{const pp=P.m.position;cam.position.set(pp.x+Math.sin(t/6000)*7,2.6,pp.z+Math.cos(t/6000)*7);cam.lookAt(pp.x,2,pp.z)}
   R.render(scene,cam)}
-sky(CH[0].top,CH[0].bot);startCh(0);story(CH[0].n,CH[0].t,()=>cut(0,CS[0],()=>startCh(0)));requestAnimationFrame(loop);
+sky(CH[0].top,CH[0].bot);startCh(0);home();requestAnimationFrame(loop);
 </script></body></html>
