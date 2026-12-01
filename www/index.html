@@ -30,6 +30,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #sub{position:absolute;left:50%;bottom:14vh;transform:translateX(-50%);width:min(90vw,680px);text-align:center;font-size:clamp(14px,3.6vw,20px);line-height:1.4;text-shadow:0 2px 6px #000}
 #skip{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));top:13vh;background:#0008;color:#fff;border:1px solid #fff4;border-radius:16px;padding:6px 12px}
 .cin #hud,.cin #stick,.cin #btns,.cin #boss{display:none!important}
+#stick,#btns,#btns button,#cut,#story,canvas{touch-action:none}
+#stick,#btns{z-index:2}
+#stick{pointer-events:none}
 </style></head><body>
 <div id="hud"><div class="bar"><i id="hp"></i></div><div class="bar c"><i id="ck"></i></div><div id="ch"></div></div>
 <div class="bar" id="boss"><i id="bh"></i></div>
@@ -120,7 +123,7 @@ const CH=[
 const END=`Toneri’s plan collapses and the moon is pulled back from the edge. Naruto keeps the promise he made, and Hinata finally hears the words she waited years for. The Last.`;
 let state='story',ci=0,cb=null;
 function story(h,t,f){state='story';$('sh').textContent=h;$('st').textContent=t;$('story').style.display='flex';cb=f}
-$('story').addEventListener('pointerdown',()=>{if(state!=='story'&&state!=='dead'&&state!=='end')return;$('story').style.display='none';const f=cb;cb=null;f&&f()});
+tap($('story'),()=>{if(state!=='story'&&state!=='dead'&&state!=='end')return;$('story').style.display='none';const f=cb;cb=null;f&&f()});
 
 // ---------- 3D cutscenes ----------
 const HIN=ninja({jacket:0xe8e4f4,pants:0x2a2f5a,trim:0x6a5acd,hair:0x1c1c3a,skin:0xf4d2bc,eye:0xd8d8ff,band:0}),TON=ninja(TONERI);
@@ -131,7 +134,7 @@ function env(i){const c=CH[i];sky(c.top,c.bot);ground.material.color.setHex(c.g)
 function cut(i,sh,done){env(i);state='cut';flash(P.m,0);document.body.classList.add('cin');$('cut').style.display='block';cs={sh,i:-1,t:0,done};nextShot()}
 function nextShot(){cs.i++;cs.t=0;if(cs.i>=cs.sh.length)return endCut();const s=cs.sh[cs.i];s.act&&s.act();$('sub').textContent=s.txt||''}
 function endCut(){const d=cs.done;cs=null;HIN.visible=TON.visible=false;orb.visible=false;RL.intensity=0;$('sub').textContent='';document.body.classList.remove('cin');$('cut').style.display='none';d&&d()}
-$('skip').addEventListener('pointerdown',()=>cs&&endCut());
+tap($('skip'),()=>cs&&endCut());
 function cutUpdate(dt){const s=cs.sh[cs.i];cs.t+=dt;const k=E3(Math.min(cs.t/s.d,1));
  cam.position.lerpVectors(_a.set(...s.a),_b.set(...s.b),k);cam.lookAt(_a.set(...s.l).lerp(_b.set(...(s.lb||s.l)),k));
  const tm=performance.now()/1000;[P.m,HIN,TON].forEach((m,i)=>{if(m.visible){animLimbs(m,0,0,0);m.userData.head.rotation.x=Math.sin(tm*1.6+i)*.04;m.position.y=Math.sin(tm*1.6+i)*.015}});
@@ -162,12 +165,14 @@ function spawn(o,hp,sp,dmg,isB,pos){const m=ninja(o);if(!pos){const a=Math.rando
 
 // ---------- input ----------
 const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='Space')attack();if(e.code==='KeyE')rasengan();if(e.code==='ShiftLeft')dash()});addEventListener('keyup',e=>K[e.code]=0);
-let jx=0,jy=0,sid=null;const st=$('stick'),kn=$('knob');
-function su(e){const r=st.getBoundingClientRect();let dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jx=dx;jy=dy;kn.style.transform=`translate(${dx*35}px,${dy*35}px)`}
-st.addEventListener('pointerdown',e=>{sid=e.pointerId;st.setPointerCapture(sid);su(e)});
-st.addEventListener('pointermove',e=>{if(e.pointerId===sid)su(e)});
-const sr=e=>{if(e.pointerId===sid){sid=null;jx=jy=0;kn.style.transform=''}};st.addEventListener('pointerup',sr);st.addEventListener('pointercancel',sr);
-$('bA').addEventListener('pointerdown',attack);$('bR').addEventListener('pointerdown',rasengan);$('bD').addEventListener('pointerdown',dash);
+let jx=0,jy=0,jid=null,jo=null;const st=$('stick'),kn=$('knob');
+function tap(el,fn){let t=0;const h=e=>{e.preventDefault();const n=Date.now();if(n-t<300)return;t=n;fn(e)};el.addEventListener('touchstart',h,{passive:false});el.addEventListener('mousedown',h)}
+function jset(t){let dx=(t.clientX-jo.x)/55,dy=(t.clientY-jo.y)/55;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jx=dx;jy=dy;kn.style.transform=`translate(${dx*35}px,${dy*35}px)`}
+function jend(){jid=null;jx=jy=0;kn.style.transform='';st.style.left=st.style.top=st.style.bottom=''}
+document.addEventListener('touchstart',e=>{if(state!=='play'||jid!==null)return;for(const t of e.changedTouches){if(t.clientX<innerWidth*.5&&!(t.target.closest&&t.target.closest('button'))){jid=t.identifier;jo={x:t.clientX,y:t.clientY};st.style.left=(t.clientX-65)+'px';st.style.top=(t.clientY-65)+'px';st.style.bottom='auto';jset(t);e.preventDefault();break}}},{passive:false});
+document.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===jid){jset(t);e.preventDefault()}},{passive:false});
+['touchend','touchcancel'].forEach(n=>document.addEventListener(n,e=>{for(const t of e.changedTouches)if(t.identifier===jid)jend()}));
+tap($('bA'),attack);tap($('bR'),rasengan);tap($('bD'),dash);
 
 // ---------- combat ----------
 function near(){let b=null,bd=7;for(const e of E){const d=e.m.position.distanceTo(P.m.position);if(d<bd){bd=d;b=e}}return b}
