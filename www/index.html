@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Naruto: The Last – Moonfall (fan game)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#05060f">
+<style>
+:root{--bg:#05060f;--fg:#f4f1e8;--hp:#e5484d;--ck:#4aa8ff;--or:#ff7a1a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(10px + env(safe-area-inset-top,0px));width:min(46vw,260px)}
+.bar{height:10px;border-radius:6px;background:#0008;margin:5px 0;overflow:hidden;border:1px solid #fff3}
+.bar i{display:block;height:100%;width:100%;background:var(--hp);transition:width .15s}
+.bar.c i{background:var(--ck)}
+#ch{font-size:12px;opacity:.85;margin-top:4px}
+#boss{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));width:min(40vw,380px);display:none}
+#boss i{background:#d9d4ff}
+#stick{position:fixed;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;background:#ffffff14;border:2px solid #fff3}
+#knob{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;background:#ffffff55}
+#btns{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:70px 70px;gap:12px}
+#btns button{width:70px;height:70px;border-radius:50%;border:2px solid #fff4;background:#ff7a1a99;color:#fff;font-size:26px}
+#btns button:active{background:#ff7a1aee}
+#bA{grid-column:2;grid-row:2;width:88px!important;height:88px!important;justify-self:end}
+#story{position:fixed;inset:0;background:#05060fe6;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center}
+#story h2{color:var(--or);margin:0 0 12px}
+#story p{max-width:560px;line-height:1.55;margin:0 0 20px}
+#story b{border:1px solid #fff5;padding:8px 18px;border-radius:20px;font-weight:500}
+#cut{position:fixed;inset:0;display:none;z-index:5}
+.bt,.bb{position:absolute;left:0;right:0;height:12vh;background:#000}.bt{top:0}.bb{bottom:0}
+#sub{position:absolute;left:50%;bottom:14vh;transform:translateX(-50%);width:min(90vw,680px);text-align:center;font-size:clamp(14px,3.6vw,20px);line-height:1.4;text-shadow:0 2px 6px #000}
+#skip{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));top:13vh;background:#0008;color:#fff;border:1px solid #fff4;border-radius:16px;padding:6px 12px}
+.cin #hud,.cin #stick,.cin #btns,.cin #boss{display:none!important}
+</style></head><body>
+<div id="hud"><div class="bar"><i id="hp"></i></div><div class="bar c"><i id="ck"></i></div><div id="ch"></div></div>
+<div class="bar" id="boss"><i id="bh"></i></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="btns"><button id="bR">🌀</button><button id="bD">💨</button><button id="bA">👊</button></div>
+<div id="cut"><i class="bt"></i><i class="bb"></i><div id="sub"></div><button id="skip">Skip ▸▸</button></div>
+<div id="story"><h2 id="sh"></h2><p id="st"></p><b>Tap to continue</b></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),V3=THREE.Vector3;
+const R=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+document.body.prepend(R.domElement);
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0x3a4a7a,30,110);
+const cam=new THREE.PerspectiveCamera(55,1,.1,400);
+function rs(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();
+
+// ---------- helpers ----------
+function cv(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function sky(a,b){const c=cv(2,256),x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,a);g.addColorStop(.6,b);g.addColorStop(1,b);x.fillStyle=g;x.fillRect(0,0,2,256);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;scene.background=t;scene.fog.color.set(b)}
+const M=(c,r=.7,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,emissive:0x000000});
+function box(w,h,d,mat,x,y,z,p){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
+function ball(r,mat,x,y,z,p){const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,16),mat);m.position.set(x,y,z);m.castShadow=true;p.add(m);return m}
+function glow(col,s){const c=cv(128,128),x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,128,128);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));sp.scale.set(s,s,1);return sp}
+
+// ---------- character builder (procedural, stylised) ----------
+function ninja(o){
+  const g=new THREE.Group(),sk=M(o.skin,.5),jm=M(o.jacket,.65),pm=M(o.pants,.7),tm=M(o.trim,.6),hm=M(o.hair,.55);
+  const mats=[sk,jm,pm,tm,hm];
+  box(.72,.82,.42,jm,0,1.42,0,g);box(.5,.14,.46,tm,0,1.86,0,g);box(.74,.12,.44,tm,0,1.05,0,g);
+  const head=new THREE.Group();head.position.y=2.15;g.add(head);
+  ball(.3,sk,0,0,0,head);
+  for(let i=0;i<10;i++){const a=i/10*Math.PI*2,c=new THREE.Mesh(new THREE.ConeGeometry(.14,.6,6),hm);
+    c.position.set(Math.cos(a)*.2,.27,Math.sin(a)*.2);c.rotation.set(Math.sin(a)*.9,0,-Math.cos(a)*.9);c.castShadow=true;head.add(c)}
+  const top=new THREE.Mesh(new THREE.ConeGeometry(.2,.55,6),hm);top.position.y=.42;head.add(top);
+  if(o.band){const b=new THREE.Mesh(new THREE.CylinderGeometry(.315,.315,.1,18),M(o.band,.6));b.position.y=.13;head.add(b);
+    box(.22,.1,.03,M(0xc9ced6,.25,.9),0,.13,.31,head)}
+  const eye=M(o.eye,.2);[-1,1].forEach(s=>{ball(.045,eye,s*.11,.02,.27,head);
+    if(o.whisk)for(let k=0;k<3;k++){const w=box(.12,.014,.01,M(0x2b1a10),s*.2,-.05+k*.04,.25,head);w.rotation.z=s*(k-1)*.18;w.rotation.y=-s*.7}});
+  if(o.horns)[-1,1].forEach(s=>{const h=new THREE.Mesh(new THREE.ConeGeometry(.05,.22,6),M(0xf2f2ff,.4));h.position.set(s*.12,.3,.2);h.rotation.x=.5;head.add(h)});
+  const lim=(x,y,len,w,mat,tip)=>{const p=new THREE.Group();p.position.set(x,y,0);box(w,len,w,mat,0,-len/2+.05,0,p);if(tip)ball(.11,sk,0,-len+.05,0,p);g.add(p);return p};
+  const aL=lim(-.47,1.78,.8,.22,jm,1),aR=lim(.47,1.78,.8,.22,jm,1),lL=lim(-.18,1.0,.95,.28,pm),lR=lim(.18,1.0,.95,.28,pm);
+  box(.25,.2,.25,tm,-.47,1.8,0,g);box(.25,.2,.25,tm,.47,1.8,0,g);
+  g.userData={aL,aR,lL,lR,mats,head};g.scale.setScalar(o.s||1);return g}
+const NARUTO={jacket:0xff6a00,pants:0xff6a00,trim:0x151515,hair:0xffd23a,skin:0xf0c090,band:0x1b3a8a,eye:0x2f86ff,whisk:1};
+const PUPPET={jacket:0xe9e9ee,pants:0xc8c8d0,trim:0x777788,hair:0x999aa8,skin:0xdcdce2,eye:0xffffff,band:0};
+const TONERI={jacket:0xf4f4ff,pants:0xdfe3f5,trim:0x7a86c8,hair:0xe6ecff,skin:0xf0d6c0,eye:0x9ad0ff,horns:1,s:1.2};
+
+// ---------- world ----------
+const hemi=new THREE.HemisphereLight(0x8fa8ff,0x1d1d26,.55);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xcfd8ff,1.9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:120});sun.shadow.bias=-.0004;sun.shadow.normalBias=.04;scene.add(sun,sun.target);
+function gtex(){const c=cv(256,256),x=c.getContext('2d');x.fillStyle='#bbb';x.fillRect(0,0,256,256);for(let i=0;i<5000;i++){const v=120+Math.random()*100|0;x.fillStyle=`rgb(${v},${v},${v})`;x.fillRect(Math.random()*256,Math.random()*256,2,2)}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(30,30);t.anisotropy=8;t.encoding=THREE.sRGBEncoding;return t}
+const ground=new THREE.Mesh(new THREE.CircleGeometry(120,64),new THREE.MeshStandardMaterial({map:gtex(),roughness:.95,color:0x38422c}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+// moon
+const mc=cv(512,256),mx=mc.getContext('2d');mx.fillStyle='#d8dbc8';mx.fillRect(0,0,512,256);
+for(let i=0;i<90;i++){const x=Math.random()*512,y=Math.random()*256,r=4+Math.random()*22;mx.fillStyle='rgba(90,95,80,.28)';mx.beginPath();mx.arc(x,y,r,0,7);mx.fill();mx.fillStyle='rgba(255,255,240,.18)';mx.beginPath();mx.arc(x-r*.2,y-r*.2,r*.8,0,7);mx.fill()}
+const mt=new THREE.CanvasTexture(mc);mt.encoding=THREE.sRGBEncoding;
+const moon=new THREE.Mesh(new THREE.SphereGeometry(18,48,32),new THREE.MeshBasicMaterial({map:mt,fog:false}));moon.position.set(-45,50,-130);scene.add(moon);
+const mg=glow('rgba(200,215,255,.55)',110);mg.position.copy(moon.position);scene.add(mg);
+// stars
+{const p=[];for(let i=0;i<900;i++){const v=new V3().randomDirection().multiplyScalar(250);if(v.y>0)p.push(v.x,v.y,v.z)}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));scene.add(new THREE.Points(g,new THREE.PointsMaterial({size:1.6,sizeAttenuation:false,fog:false,color:0xffffff})))}
+// village (ch1) and ruins (ch2-3)
+const village=new THREE.Group(),ruins=new THREE.Group();scene.add(village,ruins);
+for(let i=0;i<16;i++){const a=i/16*Math.PI*2+Math.random()*.3,r=38+Math.random()*10,h=new THREE.Group(),w=5+Math.random()*3,hh=3.5+Math.random()*2.5;
+  box(w,hh,w,M(0xe8dcc0,.9),0,hh/2,0,h);const rf=new THREE.Mesh(new THREE.ConeGeometry(w*.85,2.4,4),M(0x6e2a22,.8));rf.position.y=hh+1.2;rf.rotation.y=Math.PI/4;rf.castShadow=true;h.add(rf);
+  box(1,1.4,.1,M(0xffd27a,.4),0,1.2,w/2+.02,h).material.emissive.set(0xffa040);
+  h.position.set(Math.cos(a)*r,0,Math.sin(a)*r);h.rotation.y=-a-Math.PI/2;village.add(h)}
+const lants=[];for(let i=0;i<4;i++){const l=new THREE.PointLight(0xffa040,1.3,20,2),a=i*Math.PI/2+.8;l.position.set(Math.cos(a)*14,2.4,Math.sin(a)*14);village.add(l);lants.push(l);ball(.25,new THREE.MeshBasicMaterial({color:0xffc070}),l.position.x,2.4,l.position.z,village)}
+for(let i=0;i<14;i++){const a=i/14*Math.PI*2+Math.random()*.4,r=30+Math.random()*14,h=4+Math.random()*7,c=new THREE.Mesh(new THREE.CylinderGeometry(.9,1.1,h,8),M(0xb9bccb,.8));
+  c.position.set(Math.cos(a)*r,h/2-.5,Math.sin(a)*r);c.rotation.set((Math.random()-.5)*.25,0,(Math.random()-.5)*.25);c.castShadow=c.receiveShadow=true;ruins.add(c)}
+// rasengan assets
+const RL=new THREE.PointLight(0x66ccff,0,16,2);scene.add(RL);
+const orb=new THREE.Mesh(new THREE.SphereGeometry(.55,24,16),new THREE.MeshBasicMaterial({color:0xcfefff}));orb.visible=false;scene.add(orb);
+const orbG=glow('rgba(110,200,255,.9)',4);orb.add(orbG);
+
+// ---------- story ----------
+const CH=[
+{n:'Chapter 1 · The Falling Moon',top:'#0b1030',bot:'#3a4a7a',g:0x38422c,q:7,boss:0,moon:1,
+ t:`The moon has shattered and is slowly drifting toward the world. Amid the panic, Hanabi Hyuga is taken from the Leaf Village by a mysterious enemy. Naruto, now the village’s guardian, must fight off the white puppets that pour in from the dark.`},
+{n:'Chapter 2 · Into the Moon’s Shadow',top:'#05060f',bot:'#2a2f55',g:0x55586a,q:10,boss:0,moon:1.8,
+ t:`Naruto and his team follow the trail into a hidden realm on the moon’s far side. Ancient ruins glow under a vast sky, and the sentinels guarding them do not let anyone pass. Hinata’s courage keeps him going.`},
+{n:'Chapter 3 · Toneri Ōtsutsuki',top:'#02030a',bot:'#4a3355',g:0x6a6d80,q:4,boss:1,moon:3,
+ t:`Toneri, the last of the moon’s Ōtsutsuki, is willing to crush the world to get what he wants. The moon looms ever closer. This is the final duel: stop him, bring the moon back from the brink, and bring everyone home.`}];
+const END=`Toneri’s plan collapses and the moon is pulled back from the edge. Naruto keeps the promise he made, and Hinata finally hears the words she waited years for. The Last.`;
+let state='story',ci=0,cb=null;
+function story(h,t,f){state='story';$('sh').textContent=h;$('st').textContent=t;$('story').style.display='flex';cb=f}
+$('story').addEventListener('pointerdown',()=>{if(state!=='story'&&state!=='dead'&&state!=='end')return;$('story').style.display='none';const f=cb;cb=null;f&&f()});
+
+// ---------- 3D cutscenes ----------
+const HIN=ninja({jacket:0xe8e4f4,pants:0x2a2f5a,trim:0x6a5acd,hair:0x1c1c3a,skin:0xf4d2bc,eye:0xd8d8ff,band:0}),TON=ninja(TONERI);
+[HIN,TON].forEach(a=>{a.visible=false;scene.add(a)});
+const A=(a,x,z,ry)=>{a.visible=true;a.position.set(x,0,z);a.rotation.y=ry};
+let cs=null;const E3=k=>k*k*(3-2*k),_a=new V3(),_b=new V3();
+function env(i){const c=CH[i];sky(c.top,c.bot);ground.material.color.setHex(c.g);village.visible=i===0;ruins.visible=i>0;moon.scale.setScalar(c.moon);mg.scale.setScalar(110*c.moon)}
+function cut(i,sh,done){env(i);state='cut';flash(P.m,0);document.body.classList.add('cin');$('cut').style.display='block';cs={sh,i:-1,t:0,done};nextShot()}
+function nextShot(){cs.i++;cs.t=0;if(cs.i>=cs.sh.length)return endCut();const s=cs.sh[cs.i];s.act&&s.act();$('sub').textContent=s.txt||''}
+function endCut(){const d=cs.done;cs=null;HIN.visible=TON.visible=false;orb.visible=false;RL.intensity=0;$('sub').textContent='';document.body.classList.remove('cin');$('cut').style.display='none';d&&d()}
+$('skip').addEventListener('pointerdown',()=>cs&&endCut());
+function cutUpdate(dt){const s=cs.sh[cs.i];cs.t+=dt;const k=E3(Math.min(cs.t/s.d,1));
+ cam.position.lerpVectors(_a.set(...s.a),_b.set(...s.b),k);cam.lookAt(_a.set(...s.l).lerp(_b.set(...(s.lb||s.l)),k));
+ const tm=performance.now()/1000;[P.m,HIN,TON].forEach((m,i)=>{if(m.visible){animLimbs(m,0,0,0);m.userData.head.rotation.x=Math.sin(tm*1.6+i)*.04;m.position.y=Math.sin(tm*1.6+i)*.015}});
+ s.tick&&s.tick(k);sun.position.set(-18,32,14);sun.target.position.set(0,0,0);if(cs.t>=s.d)nextShot()}
+const CS=[
+[{d:4.5,a:[0,45,70],b:[0,16,34],l:[-45,48,-130],lb:[-40,35,-120],txt:'The moon has broken apart, and it is drifting toward the world…',act:()=>A(P.m,0,0,Math.PI)},
+ {d:4,a:[4,1.4,7],b:[1.5,2,4.5],l:[0,2,0],txt:'Naruto: “Hanabi is out there somewhere. I’m not letting anyone take her.”',act:()=>A(P.m,0,0,0)},
+ {d:3.5,a:[.5,2.2,3],b:[0,3.2,1.2],l:[-45,38,-130],txt:'',act:()=>A(P.m,0,0,Math.PI)}],
+[{d:4,a:[-20,14,30],b:[-6,5,14],l:[0,3,-8],txt:'The far side of the moon: silent ruins under a sky of stars.',act:()=>{A(P.m,-1.2,0,Math.PI/2);A(HIN,1.2,0,-Math.PI/2)}},
+ {d:4,a:[0,2.2,6.5],b:[0,2,5],l:[0,1.8,0],txt:'Hinata: “Naruto-kun… the sentinels are guarding something. We have to get through.”'},
+ {d:3.5,a:[-2,2.3,3.6],b:[-1.6,2.3,2.6],l:[-1.2,2.15,0],txt:'Naruto: “Then we go through. Together.”'}],
+[{d:4,a:[2.5,.5,0],b:[1,1,-.5],l:[0,2.3,-4],txt:'Toneri: “The moon will fall, and your world will fall with it.”',act:()=>{A(P.m,0,4,Math.PI);A(TON,0,-4,0)}},
+ {d:3.5,a:[1.5,2.4,6.5],b:[.8,2.2,5.5],l:[0,2.2,-4],txt:'Naruto: “Not while I’m standing here.”'},
+ {d:3.5,a:[-9,2.5,5],b:[-6,2,3],l:[0,1.8,0],txt:'',tick:k=>{P.m.userData.aR.rotation.x=-1.6;orb.visible=true;orb.position.set(.6,1.7,3.4);orb.scale.setScalar(.3+k*.9);orb.rotation.y+=.5;RL.position.copy(orb.position);RL.intensity=k*5}}],
+[{d:4,a:[0,3,14],b:[0,2.5,8],l:[0,2,0],txt:'The moon is drawn back from the edge, and the world is safe once more.',act:()=>{A(P.m,-1.1,0,Math.PI/2);A(HIN,1.1,0,-Math.PI/2)},tick:k=>{moon.scale.setScalar(3-1.8*k);mg.scale.setScalar(110*moon.scale.x)}},
+ {d:4,a:[0,2,5.5],b:[0,2.1,4.4],l:[0,1.9,0],txt:'Hinata: “You kept your promise, Naruto-kun.”'},
+ {d:4,a:[5,2.5,3],b:[-5,2.5,3],l:[0,2,0],txt:'Naruto: “I always will.”'}]];
+// ---------- game state ----------
+const P={m:ninja(NARUTO),hp:100,ck:100,atk:0,ras:0,dash:0,inv:0,face:0,t:0,dv:new V3(),flash:0};scene.add(P.m);
+let E=[],queue=0,spawnT=0,boss=null;
+function startCh(i){ci=i;const c=CH[i];sky(c.top,c.bot);ground.material.color.setHex(c.g);village.visible=i===0;ruins.visible=i>0;
+  hemi.intensity=i===0?.55:.4;moon.scale.setScalar(c.moon);mg.scale.setScalar(110*c.moon);
+  E.forEach(e=>scene.remove(e.m));E=[];boss=null;queue=c.q;spawnT=1;P.hp=100;P.ck=100;P.m.position.set(0,0,0);P.dash=P.atk=P.ras=0;
+  $('ch').textContent=c.n;$('boss').style.display='none';
+  if(c.boss){boss=spawn(TONERI,420,3.4,14,true,new V3(0,0,-14));$('boss').style.display='block'}state='play'}
+function spawn(o,hp,sp,dmg,isB,pos){const m=ninja(o);if(!pos){const a=Math.random()*6.283;pos=new V3(Math.cos(a)*24,0,Math.sin(a)*24)}m.position.copy(pos);scene.add(m);
+  const e={m,hp,max:hp,sp,dmg,cd:1,vx:0,vz:0,fl:0,sw:0,t:Math.random()*6,boss:isB,lung:3};E.push(e);return e}
+
+// ---------- input ----------
+const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='Space')attack();if(e.code==='KeyE')rasengan();if(e.code==='ShiftLeft')dash()});addEventListener('keyup',e=>K[e.code]=0);
+let jx=0,jy=0,sid=null;const st=$('stick'),kn=$('knob');
+function su(e){const r=st.getBoundingClientRect();let dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jx=dx;jy=dy;kn.style.transform=`translate(${dx*35}px,${dy*35}px)`}
+st.addEventListener('pointerdown',e=>{sid=e.pointerId;st.setPointerCapture(sid);su(e)});
+st.addEventListener('pointermove',e=>{if(e.pointerId===sid)su(e)});
+const sr=e=>{if(e.pointerId===sid){sid=null;jx=jy=0;kn.style.transform=''}};st.addEventListener('pointerup',sr);st.addEventListener('pointercancel',sr);
+$('bA').addEventListener('pointerdown',attack);$('bR').addEventListener('pointerdown',rasengan);$('bD').addEventListener('pointerdown',dash);
+
+// ---------- combat ----------
+function near(){let b=null,bd=7;for(const e of E){const d=e.m.position.distanceTo(P.m.position);if(d<bd){bd=d;b=e}}return b}
+function autoface(){const n=near();if(n)P.face=Math.atan2(n.m.position.x-P.m.position.x,n.m.position.z-P.m.position.z)}
+function fwd(){return new V3(Math.sin(P.face),0,Math.cos(P.face))}
+function hitE(e,d,kx,kz){e.hp-=d;e.vx=kx;e.vz=kz;e.fl=.15;if(e.hp<=0){scene.remove(e.m);e.dead=1}}
+function attack(){if(state!=='play'||P.atk>0)return;P.atk=.38;autoface();const f=fwd();
+  for(const e of E){const d=e.m.position.clone().sub(P.m.position);if(d.length()<2.8&&d.normalize().dot(f)>.2)hitE(e,e.boss?14:26,f.x*8,f.z*8)}}
+function rasengan(){if(state!=='play'||P.ras>0||P.ck<40)return;P.ck-=40;P.ras=.6;autoface();const f=fwd(),p=P.m.position.clone().addScaledVector(f,2).setY(1.6);
+  orb.position.copy(p);orb.visible=true;orb.userData.life=.5;RL.position.copy(p);RL.intensity=6;
+  for(const e of E)if(e.m.position.distanceTo(p)<4)hitE(e,e.boss?55:90,f.x*16,f.z*16)}
+function dash(){if(state!=='play'||P.dash>0)return;P.dash=.25;P.inv=.35;const f=Math.hypot(jx,jy)>.2||K.KeyW||K.KeyA||K.KeyS||K.KeyD?P.face:P.face;P.dv.set(Math.sin(f),0,Math.cos(f)).multiplyScalar(16)}
+function hurtP(d){if(P.inv>0||state!=='play')return;P.hp-=d;P.inv=.5;P.flash=.2;if(P.hp<=0){P.hp=0;story('Defeated','Naruto is down, but the fight isn’t over. Tap to try the chapter again.',()=>startCh(ci));state='dead'}}
+const la=(a,b,k)=>a+(((b-a+Math.PI*3)%(Math.PI*2))-Math.PI)*k;
+function animLimbs(m,t,mv,sw){const u=m.userData;u.lL.rotation.x=Math.sin(t)*mv;u.lR.rotation.x=-Math.sin(t)*mv;u.aL.rotation.x=-Math.sin(t)*mv*.8;u.aR.rotation.x=Math.sin(t)*mv*.8-sw*2.2}
+function flash(m,v){m.userData.mats.forEach(x=>x.emissive.setRGB(v,v*.3,0))}
+
+// ---------- update ----------
+function update(dt){
+  let ix=jx+(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),iz=jy+(K.KeyS||K.ArrowDown?1:0)-(K.KeyW||K.ArrowUp?1:0);const l=Math.hypot(ix,iz);if(l>1){ix/=l;iz/=l}
+  P.atk-=dt;P.ras-=dt;P.dash-=dt;P.inv-=dt;P.flash-=dt;P.ck=Math.min(100,P.ck+9*dt);
+  const p=P.m.position;
+  if(P.dash>0){p.addScaledVector(P.dv,dt)}else if(l>.12){p.x+=ix*6.5*dt;p.z+=iz*6.5*dt;if(P.atk<=0&&P.ras<=0)P.face=Math.atan2(ix,iz)}
+  const r=Math.hypot(p.x,p.z);if(r>34){p.x*=34/r;p.z*=34/r}
+  P.m.rotation.y=la(P.m.rotation.y,P.face,.25);P.t+=dt*(l>.12?11:0);
+  animLimbs(P.m,P.t,l>.12?.8:0,Math.max(P.atk,0)/.38*(P.atk>0?1:0)+Math.max(P.ras,0));
+  flash(P.m,P.flash>0?.6:0);
+  if(orb.visible){orb.userData.life-=dt;orb.rotation.y+=dt*30;const s=1+Math.sin(performance.now()/30)*.15;orb.scale.setScalar(s);RL.intensity=6*Math.max(0,orb.userData.life*2);if(orb.userData.life<=0){orb.visible=false;RL.intensity=0}}
+  // spawn
+  spawnT-=dt;if(queue>0&&spawnT<=0&&E.filter(e=>!e.boss).length<5){spawn(PUPPET,60,2.4+ci*.3,8+ci*2);queue--;spawnT=1.6}
+  // enemies
+  for(const e of E){const q=e.m.position,dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz)||1;e.t+=dt*7;
+    if(d>1.5){const s=e.sp*(e.boss&&e.hp<e.max/2?1.4:1)*dt;q.x+=dx/d*s;q.z+=dz/d*s}
+    q.x+=e.vx*dt;q.z+=e.vz*dt;const k=Math.pow(.02,dt);e.vx*=k;e.vz*=k;
+    if(e.boss){e.lung-=dt;if(e.lung<=0&&d>3){e.lung=3.5;e.vx=dx/d*15;e.vz=dz/d*15}if(e.hp<e.max/2)flash(e.m,.25+.1*Math.sin(performance.now()/120))}
+    e.m.rotation.y=Math.atan2(dx,dz);e.cd-=dt;e.sw-=dt;
+    if(d<1.9&&e.cd<=0){e.cd=e.boss?1:1.3;e.sw=.3;hurtP(e.dmg)}
+    animLimbs(e.m,e.t,.6,Math.max(e.sw,0)*3);if(!e.boss)flash(e.m,e.fl>0?.7:0);e.fl-=dt}
+  for(let i=0;i<E.length;i++)for(let j=i+1;j<E.length;j++){const a=E[i].m.position,b=E[j].m.position,dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(d<1.3&&d>0){const s=(1.3-d)/2;a.x-=dx/d*s;a.z-=dz/d*s;b.x+=dx/d*s;b.z+=dz/d*s}}
+  E=E.filter(e=>!e.dead);
+  if(boss&&boss.dead)boss=null;
+  // hud
+  $('hp').style.width=P.hp+'%';$('ck').style.width=P.ck+'%';
+  const bb=E.find(e=>e.boss);if(bb)$('bh').style.width=Math.max(0,bb.hp/bb.max*100)+'%';
+  if(queue===0&&E.length===0&&state==='play'){state='story';$('boss').style.display='none';
+    ci<CH.length-1?story('Chapter Clear',CH[ci+1].n+'\n\n'+CH[ci+1].t,()=>cut(ci+1,CS[ci+1],()=>startCh(ci+1))):cut(ci,CS[3],()=>story('The Last',END,()=>story(CH[0].n,CH[0].t,()=>cut(0,CS[0],()=>startCh(0)))))}
+  // camera + light
+  cam.position.lerp(new V3(p.x,6.5,p.z+9.5),.1);cam.lookAt(p.x,1.6,p.z);
+  sun.position.set(p.x-18,32,p.z+14);sun.target.position.copy(p);
+  lants.forEach((l,i)=>l.intensity=1.3+Math.sin(performance.now()/180+i*2)*.15)}
+let last=performance.now();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05);last=t;if(state==='play'||state==='dead')update(state==='play'?dt:0);
+  else if(state==='cut'&&cs)cutUpdate(dt);else{cam.position.set(Math.sin(t/6000)*12,5,Math.cos(t/6000)*12);cam.lookAt(0,2,0)}
+  R.render(scene,cam)}
+sky(CH[0].top,CH[0].bot);startCh(0);story(CH[0].n,CH[0].t,()=>cut(0,CS[0],()=>startCh(0)));requestAnimationFrame(loop);
+</script></body></html>
